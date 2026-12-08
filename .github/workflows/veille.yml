@@ -1,5 +1,5 @@
 # Surveille le serveur de la voix de Ndaygu (https://ndaygu-voix.onrender.com)
-# et le garde éveillé : un appel à /ping toutes les 4 minutes, jour et nuit.
+# et le garde éveillé : un appel à /ping toutes les 10 minutes, jour et nuit.
 # Render endort un service gratuit après 15 minutes sans visite.
 name: Veille de la voix
 
@@ -16,12 +16,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 200
     steps:
-      - name: Appeler /ping toutes les 4 minutes pendant 3 heures
+      - name: Appeler /ping toutes les 10 minutes pendant 3 heures
         run: |
-          for i in $(seq 1 45); do
+          for i in $(seq 1 18); do
             code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 90 https://ndaygu-voix.onrender.com/ping || echo 000)
             echo "$(date -u +%H:%M) /ping -> $code"
-            sleep 240
+            sleep 600
           done
 
   rester-actif:
