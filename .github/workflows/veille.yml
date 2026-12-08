@@ -1,0 +1,40 @@
+# Surveille le serveur de la voix de Ndaygu (https://ndaygu-voix.onrender.com)
+# et le garde éveillé : un appel à /ping toutes les 4 minutes, jour et nuit.
+# Render endort un service gratuit après 15 minutes sans visite.
+name: Veille de la voix
+
+on:
+  schedule:
+    - cron: "0 */2 * * *"   # une tournée toutes les 2 heures ; chaque tournée dure 3 heures (chevauchement voulu, au cas où GitHub démarre en retard)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  veille:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - name: Appeler /ping toutes les 4 minutes pendant 3 heures
+        run: |
+          for i in $(seq 1 45); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 90 https://ndaygu-voix.onrender.com/ping || echo 000)
+            echo "$(date -u +%H:%M) /ping -> $code"
+            sleep 240
+          done
+
+  rester-actif:
+    # GitHub coupe les tâches planifiées d'un dépôt sans activité depuis 60 jours : une petite mise à jour par mois l'évite.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Mise à jour mensuelle
+        run: |
+          mois=$(date -u +%Y-%m)
+          if [ "$(cat dernier-mois.txt 2>/dev/null)" != "$mois" ]; then
+            echo "$mois" > dernier-mois.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add dernier-mois.txt && git commit -m "Veille : $mois" && git push
+          fi
