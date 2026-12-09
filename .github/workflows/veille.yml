@@ -1,26 +1,48 @@
 # Surveille le serveur de la voix de Ndaygu (https://ndaygu-voix.onrender.com)
 # et le garde éveillé : un appel à /ping toutes les 10 minutes, jour et nuit.
 # Render endort un service gratuit après 15 minutes sans visite.
+#
+# Fonctionnement : une tournée dure environ 5 h 30, puis relance elle-même la suivante
+# (une chaîne sans trou). GitHub oublie souvent les lancements programmés, donc le
+# lancement toutes les 2 heures ne sert que de secours si la chaîne se casse.
 name: Veille de la voix
 
 on:
   schedule:
-    - cron: "0 */2 * * *"   # une tournée toutes les 2 heures ; chaque tournée dure 3 heures (chevauchement voulu, au cas où GitHub démarre en retard)
+    - cron: "17 */2 * * *"   # secours seulement : ne fait rien si une tournée tourne déjà
   workflow_dispatch:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   veille:
     runs-on: ubuntu-latest
-    timeout-minutes: 200
+    timeout-minutes: 350
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
     steps:
-      - name: Appeler /ping toutes les 10 minutes pendant 3 heures
+      - name: Appeler /ping toutes les 10 minutes, puis passer le relais
         run: |
-          for i in $(seq 1 18); do
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            autres=$(gh run list -R "$REPO" -w veille.yml --status in_progress --json databaseId \
+                     -q '[.[] | select(.databaseId != ${{ github.run_id }})] | length')
+            if [ "${autres:-0}" -gt 0 ]; then
+              echo "Une tournée tourne déjà : rien à faire."; exit 0
+            fi
+          fi
+          for i in $(seq 1 33); do
             code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 90 https://ndaygu-voix.onrender.com/ping || echo 000)
             echo "$(date -u +%H:%M) /ping -> $code"
+            if [ "$i" -eq 32 ]; then
+              # relance la tournée suivante 10 minutes avant la fin (chevauchement voulu)
+              for essai in 1 2 3 4 5; do
+                gh workflow run veille.yml -R "$REPO" --ref main && { echo "Relais lancé"; break; }
+                sleep 30
+              done
+            fi
             sleep 600
           done
 
